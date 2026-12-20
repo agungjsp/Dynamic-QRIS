@@ -35,12 +35,14 @@ jobs:
 
   publish:
     needs: test
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    if: github.event_name == 'push' && !github.event.deleted && startsWith(github.ref, 'refs/tags/v')
     environment: npm
     permissions:
       contents: read
       id-token: write
     runs-on: ubuntu-latest
+    outputs:
+      package: ${{ steps.version.outputs.package }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -50,6 +52,60 @@ jobs:
           node-version: 24
           cache: npm
       - name: Match tag to package version
-        run: test "$GITHUB_REF_NAME" = "v$(node -p "require('./package.json').version")"
+        id: version
+        run: |
+          version=$(jq -r .version package.json)
+          if [[ "$GITHUB_REF_NAME" != "v$version" ]]; then
+            echo "::error::Expected tag v$version, got $GITHUB_REF_NAME"
+            exit 1
+          fi
+          echo "package=$(jq -r .name package.json)" >> "$GITHUB_OUTPUT"
       - run: npm ci
-      - run: npm publish --access public --provenance
+      - name: Publish to npm with provenance
+        shell: bash
+        env:
+          PACKAGE: ${{ steps.version.outputs.package }}
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          npm run build
+          pack=$(npm pack --ignore-scripts --json)
+          published=$(curl -fsS "https://registry.npmjs.org/${PACKAGE/\//%2F}" |
+            jq -r --arg version "$version" '.versions[$version].dist.integrity // empty')
+          if [[ -n "$published" ]]; then
+            if [[ "$published" != "$(jq -r '.[0].integrity' <<< "$pack")" ]]; then
+              echo "::error::$PACKAGE@$version already exists with different contents."
+              exit 1
+            fi
+            echo "$PACKAGE@$version is already published with matching integrity."
+            exit 0
+          fi
+          flags=()
+          if [[ "$version" == *-* ]]; then flags+=(--tag next); fi
+          npm publish "$(jq -r '.[0].filename' <<< "$pack")" --access public --provenance "${flags[@]}"
+
+  release:
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Create GitHub Release with generated notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PACKAGE: ${{ needs.publish.outputs.package }}
+        run: |
+          tag=$GITHUB_REF_NAME
+          if draft=$(gh release view "$tag" --json isDraft --jq .isDraft); then
+            if [[ "$draft" == true ]]; then
+              echo "::error::A draft release already exists for $tag. Review it before retrying."
+              exit 1
+            fi
+            echo "GitHub Release $tag already exists."
+            exit 0
+          fi
+          flags=()
+          if [[ "$tag" == *-* ]]; then flags+=(--prerelease); fi
+          gh release create "$tag" --verify-tag --title "$tag" --generate-notes \
+            --notes "[$PACKAGE@${tag#v} on npm](https://www.npmjs.com/package/$PACKAGE/v/${tag#v})" \
+            "${flags[@]}"

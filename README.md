@@ -84,7 +84,21 @@ Use the current Node.js 24 LTS patch for development. Run `npm ci`, then `npm ru
 
 Install Chromium with `npx playwright install chromium --only-shell`. Run `npm run test:browser` to repeat the package test and decode the browser output at desktop and mobile sizes.
 
-Before tagging a release, configure [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/) for `agungjsp/Dynamic-QRIS`, workflow `release.yml`, environment `npm`. Require approval on the GitHub `npm` environment. After provider testing, push a `v` tag that matches the package version to trigger the release workflow. It tests Node.js 22, 24 and 26 before publishing with provenance.
+### Publish a release
+
+After provider testing, start from a clean, up-to-date `main` branch. For a patch release, run:
+
+```sh
+tag=$(npm version patch) && git push --atomic origin main "refs/tags/$tag"
+```
+
+`npm version` updates the package and lockfile, commits them and creates an annotated tag. Git pushes `main` and that tag together. Use `minor` or `major` instead of `patch` when appropriate.
+
+A `v` tag must match the version in `package.json`. GitHub Actions tests Node.js 22, 24 and 26, publishes to npm with provenance, then creates a GitHub Release with generated notes and a link to the package. Prerelease versions such as `v2.1.0-beta.1` use npm's `next` tag and GitHub's prerelease flag.
+
+If a job fails, rerun the failed jobs in GitHub Actions. A full rerun skips an npm version only if the tarball matches. It preserves published GitHub Releases and stops if it finds a draft.
+
+The [npm trusted publisher](https://docs.npmjs.com/trusted-publishers/) must match `agungjsp/Dynamic-QRIS`, workflow `release.yml`, environment `npm`. Keep the environment restricted to trusted release tags.
 
 ## License
 
