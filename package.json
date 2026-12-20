@@ -1,6 +1,6 @@
 {
   "name": "@agungjsp/qris-dinamis",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "Validate Indonesian QRIS payloads, add a rupiah amount and render QR codes.",
   "type": "module",
   "engines": {
