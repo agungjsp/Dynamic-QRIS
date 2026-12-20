@@ -5,6 +5,25 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.0] - Unreleased
+
+### Breaking changes
+- Use Node.js 22 or later. Node image rendering now uses Jimp 2.
+- Pass a static QRIS payload with a valid checksum and no amount. Conversion rejects dynamic input, duplicate fields, malformed lengths and invalid checksums.
+- Pass `nominal` as a positive integer or a string of digits, up to Rp10,000,000. Remove `fee` and `taxtype`. The library rejects those options and payloads with fee or tip fields.
+- Use the path returned by `makeFile`. Generated filenames no longer contain merchant names.
+
+### Added
+- Inspect merchant fields with `parseQRIS` and handle invalid input with `validateQRIS`.
+- Import the dependency-free `@agungjsp/qris-dinamis/core` entry for string operations.
+- Render a PNG data URL with `toDataURL` or a Node.js PNG buffer with `toBuffer`.
+- Use TypeScript declarations with ES modules or CommonJS.
+
+### Fixed
+- Browser builds exclude Node.js file and template code.
+- Node.js resolves bundled assets from the installed package and creates missing output directories.
+- Conversion preserves unrelated fields and writes a four-digit CRC16 checksum.
+
 ## [1.0.7] - 2025-08-03
 
 ### Fixed

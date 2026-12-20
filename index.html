@@ -1,57 +1,76 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>QRIS Dinamis - Browser Test</title>
-</head>
-<body>
-    <h1>QRIS Dinamis Browser Test</h1>
-    <div id="app">
-        <button id="test-btn">Test QRIS Generation</button>
-        <div id="result"></div>
-        <img id="qr-image" style="display:none; max-width: 300px;" />
-    </div>
-    
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>QRIS Dinamis browser test</title>
+    <style>
+      body { margin: 0; color: #222; background: white; font: 1rem/1.5 system-ui, sans-serif; }
+      main { max-width: 32rem; padding: clamp(1rem, 5vw, 3rem); margin: auto; }
+      h1 { font-size: clamp(1.5rem, 5vw, 2rem); line-height: 1.2; margin: 0; }
+      form { margin-top: 2rem; }
+      label { display: block; font-weight: 600; }
+      div { display: flex; flex-wrap: wrap; gap: .75rem; margin-block: .5rem 1rem; }
+      input, button { box-sizing: border-box; min-height: 2.875rem; padding: .5rem .875rem; font: inherit; border: 1px solid #666; border-radius: .25rem; }
+      input { min-width: 0; flex: 1 1 10rem; font-variant-numeric: tabular-nums; }
+      button { cursor: pointer; flex: 1 1 auto; color: white; background: #ac1728; font-weight: 600; border: 0; }
+      button:hover { background: #901324; }
+      button:active { background: #650c18; }
+      button:disabled { background: #555; cursor: wait; }
+      :focus-visible { outline: 3px solid #222; outline-offset: 3px; }
+      output { display: block; min-height: 3em; overflow-wrap: anywhere; }
+      img { display: block; margin: auto; max-width: 100%; height: auto; }
+      img:not([src]) { visibility: hidden; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>QRIS Dinamis browser test</h1>
+      <p>This example uses a fictional merchant. Do not use the code for payment.</p>
+      <form>
+        <label for="amount">Amount in rupiah</label>
+        <div>
+          <input id="amount" value="25000" inputmode="numeric" aria-describedby="result" />
+          <button type="submit">Generate QR code</button>
+        </div>
+        <output id="result" for="amount">Enter 1 to 10,000,000 without separators.</output>
+      </form>
+      <img width="320" height="320" alt="Test QRIS code" />
+    </main>
     <script type="module">
-        import qrisDinamis from './index.mjs'
-        
-        document.getElementById('test-btn').addEventListener('click', async () => {
-            const resultDiv = document.getElementById('result');
-            const qrImage = document.getElementById('qr-image');
-            
-            try {
-                resultDiv.innerHTML = 'Generating QRIS...';
-                
-                const staticQris = '00020101021226610014COM.GO-JEK.WWW01189360091439929214560210G9929214560303UMI51440014ID.CO.QRIS.WWW0215ID10253998491870303UMI520456915303360540105802ID5912STMNPBDG US6013BANDUNG BARAT610540553620707033A01630485AD';
-                
-                // Test makeString
-                const dynamicQris = qrisDinamis.makeString(staticQris, {
-                    nominal: '50000'
-                });
-                
-                console.log('Dynamic QRIS:', dynamicQris);
-                
-                // Test makeFile with base64
-                const base64Image = await qrisDinamis.makeFile(staticQris, {
-                    nominal: '25000',
-                    base64: true
-                });
-                
-                qrImage.src = base64Image;
-                qrImage.style.display = 'block';
-                
-                resultDiv.innerHTML = `
-                    <p>✅ QRIS generation successful!</p>
-                    <p>Amount: Rp 25,000</p>
-                    <p>Base64 length: ${base64Image.length}</p>
-                `;
-                
-            } catch (error) {
-                resultDiv.innerHTML = `❌ Error: ${error.message}`;
-                console.error('Error:', error);
-            }
-        });
+      import { makeFile } from '@agungjsp/qris-dinamis';
+      import { staticQRIS } from './tests/fixtures.ts';
+
+      const form = document.querySelector('form');
+      const amount = document.querySelector('input');
+      const button = document.querySelector('button');
+      const result = document.querySelector('output');
+      const image = document.querySelector('img');
+      const hint = result.textContent;
+      amount.addEventListener('input', () => {
+        image.removeAttribute('src');
+        result.textContent = hint;
+      });
+      form.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const nominal = amount.value;
+        button.disabled = true;
+        amount.readOnly = true;
+        image.removeAttribute('src');
+        result.textContent = 'Generating the QR code…';
+        try {
+          image.src = await makeFile(staticQRIS, { nominal, base64: true });
+          await image.decode();
+          result.textContent = `Test amount: Rp${Number(nominal).toLocaleString('id-ID')}`;
+        } catch (error) {
+          image.removeAttribute('src');
+          result.textContent = error.message;
+          amount.focus();
+        } finally {
+          button.disabled = false;
+          amount.readOnly = false;
+        }
+      });
     </script>
-</body>
+  </body>
 </html>

@@ -1,20 +1,64 @@
 {
   "name": "@agungjsp/qris-dinamis",
-  "version": "1.0.7",
-  "description": "Make static QRIS to dynamic QRIS",
-  "main": "index.js",
-  "dependencies": {
-    "jimp": "^1.6.0",
-    "qrcode": "^1.5.4"
+  "version": "2.0.0",
+  "description": "Validate Indonesian QRIS payloads, add a rupiah amount and render QR codes.",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
   },
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.mjs",
+  "types": "./dist/index.d.mts",
   "exports": {
     ".": {
-      "import": "./index.mjs",
-      "require": "./index.js"
+      "browser": {
+        "import": {
+          "types": "./dist/browser.d.mts",
+          "default": "./dist/browser.mjs"
+        },
+        "require": {
+          "types": "./dist/browser.d.cts",
+          "default": "./dist/browser.cjs"
+        }
+      },
+      "import": {
+        "types": "./dist/index.d.mts",
+        "default": "./dist/index.mjs"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
+    },
+    "./core": {
+      "import": {
+        "types": "./dist/core.d.mts",
+        "default": "./dist/core.mjs"
+      },
+      "require": {
+        "types": "./dist/core.d.cts",
+        "default": "./dist/core.cjs"
+      }
     }
   },
+  "files": [
+    "dist",
+    "assets/template.png",
+    "assets/font/BebasNeue/*.fnt",
+    "assets/font/BebasNeue/*_[012].png",
+    "assets/font/RobotoBesar/*.fnt",
+    "assets/font/RobotoBesar/*.png",
+    "CHANGELOG.md"
+  ],
+  "sideEffects": false,
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "build": "tsdown",
+    "dev": "npm run build && vite",
+    "check": "tsc --noEmit && biome check .",
+    "test": "vitest run tests/",
+    "test:browser": "npm run test:package && playwright test",
+    "test:package": "npm run build && node tests/package.mjs",
+    "prepack": "npm run build"
   },
   "repository": {
     "type": "git",
@@ -33,9 +77,21 @@
     "url": "https://github.com/agungjsp/Dynamic-QRIS/issues"
   },
   "homepage": "https://github.com/agungjsp/Dynamic-QRIS#readme",
+  "dependencies": {
+    "jimp": "^2.3.1",
+    "qrcode": "^1.5.4"
+  },
   "devDependencies": {
-    "@rollup/plugin-commonjs": "^28.0.6",
-    "buffer": "^6.0.3",
-    "vite": "^7.0.6"
+    "@biomejs/biome": "^2.6.11",
+    "@playwright/test": "^1.66.1",
+    "@types/node": "^22.0.0",
+    "@types/pngjs": "^6.0.5",
+    "@types/qrcode": "^1.5.6",
+    "jsqr": "^1.4.0",
+    "pngjs": "^7.0.0",
+    "tsdown": "^0.23.11",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.4",
+    "vitest": "^5.1.2"
   }
 }

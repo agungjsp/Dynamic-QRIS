@@ -1,5 +1,10 @@
 node_modules/
-package-lock.json
-tmp.png
+dist/
+demo-dist/
 output/
+test-results/
+playwright-report/
+*.tgz
+.claude/settings.local.json
+tmp.png
 testing.js

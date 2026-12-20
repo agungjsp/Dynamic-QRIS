@@ -1,180 +1,91 @@
-
 # QRIS Dinamis
 
-Convert static QRIS (Quick Response Code Indonesian Standard) to dynamic QRIS with payment amounts.
+`@agungjsp/qris-dinamis` reads Indonesian merchant-presented QRIS payloads, adds a whole-rupiah amount to a static code and renders QR images. It runs locally. It does not contact a payment provider, create a payment session or confirm a payment.
 
-[![npm version](https://img.shields.io/npm/v/@agungjsp/qris-dinamis.svg)](https://www.npmjs.com/package/@agungjsp/qris-dinamis)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![Security](https://img.shields.io/badge/Security-0%20vulnerabilities-brightgreen.svg)](#security)
+Use only merchant codes that you have permission to process. A valid checksum detects some input errors. It does not prove who owns a code or whether a payment provider accepts it. Before production use, confirm that your provider permits this workflow and test the merchant, amount and payment status in its authorized test environment.
 
-## Features
+## Install
 
-- ✅ Convert static QRIS to dynamic QRIS with embedded amounts
-- ✅ Generate QR code images with customizable templates
-- ✅ Support for both CommonJS and ES Modules
-- ✅ Base64 output option for web applications
-- ✅ Fee calculation (percentage or fixed amount)
-- ✅ Custom output paths
-- ✅ Zero security vulnerabilities
-- ✅ Built-in CRC16 validation
+Use Node.js 22 or later, or a modern browser with a bundler that supports the `browser` export condition.
 
-## Installation
-
-```bash
-npm i @agungjsp/qris-dinamis
+```sh
+npm install @agungjsp/qris-dinamis@2
 ```
 
-> **Note:** This is an improved fork of the original `qris-dinamis` package with security fixes and ES Module support.
+## Convert a static code
 
-## Import Module
+Pass the decoded QR text, not an image or a URL. The example uses a fictional merchant for testing. Do not pay this code.
 
-```javascript
-// CommonJS
-const qrisDinamis = require('@agungjsp/qris-dinamis');
+```js
+import { makeString, parseQRIS, validateQRIS } from '@agungjsp/qris-dinamis/core';
 
-// ES Modules (both syntaxes supported)
-import qrisDinamis from '@agungjsp/qris-dinamis';
-import { makeString, makeFile } from '@agungjsp/qris-dinamis';
+const source = '00020101021126610014ID.EXAMPLE.WWW01189360000000000000000210TEST0000010303UMI51440014ID.CO.QRIS.WWW0215ID00000000000000303UMI5204549953033605802ID5911TOKO CONTOH6007BANDUNG61054012362070703A016304B045';
+const result = validateQRIS(source);
+if (!result.valid) throw new Error(result.error);
+
+const payload = makeString(source, { nominal: 25000 });
+const merchant = parseQRIS(payload);
+console.log(merchant.merchantName, merchant.amount); // TOKO CONTOH 25000
 ```
 
-## Usage
+The `/core` entry loads no image libraries. The main entry also exports these functions. Both entries support named imports and CommonJS `require`. The main entry also has a default export.
 
-### Generate Dynamic QRIS String
+| Function | Result |
+| --- | --- |
+| `validateQRIS(input)` | `{ valid: true, data }` or `{ valid: false, error }` for invalid input. |
+| `parseQRIS(payload)` | Merchant information and a read-only map of top-level fields. Throws on invalid input. |
+| `makeString(source, { nominal })` | A dynamic payload with one transaction amount and a new CRC16 checksum. Throws on invalid input. |
 
-```javascript
-const qris = '00020101021126570011ID1234567890123456789012340303UMI51440014ID.CO.QRIS.WWW0215ID20232108123456780303UMI520454995802ID5914MERCHANT NAME6007Jakarta61051234662070703A016304ABCD';
-const result = qrisDinamis.makeString(qris, { nominal: '5000' });
-console.log(result); // Returns modified QRIS string with embedded amount
+`parseQRIS` returns `mode`, `merchantName`, `merchantCity` and `fields`. Depending on the payload, it also returns `amount`, `nmid`, `nns` and `id`. Use `fields.get('59')` to read the original merchant name. Keep the original static string for each new conversion. Do not pass a previous result back to `makeString`.
+
+`nominal` accepts a positive integer or a string of digits, from 1 to 10,000,000 rupiah. Use `25000` or `'25000'`, not `'25.000'`, `'25,000'` or `'Rp25000'`. [Bank Indonesia sets the transaction limit](https://www.bi.go.id/id/publikasi/peraturan/Pages/PADG_240122.aspx). Your provider can apply additional limits.
+
+## Render an image
+
+Use the `payload` from the previous example for a plain QR image. Both renderers validate the input. They do not change the amount.
+
+```js
+import { toDataURL } from '@agungjsp/qris-dinamis';
+
+const url = await toDataURL(payload); // PNG data URL in Node.js or a browser
 ```
 
-### Generate QR Code Image
+In a browser, assign `url` directly to `img.src`. It already includes the `data:image/png;base64,` prefix. The browser entry also supports `await makeFile(source, { nominal: 25000, base64: true })`. It rejects file and template paths. For browser-specific TypeScript declarations, add `"customConditions": ["browser"]` to your bundler-mode `tsconfig.json`.
 
-```javascript
-const qris = '00020101021126570011ID1234567890123456789012340303UMI51440014ID.CO.QRIS.WWW0215ID20232108123456780303UMI520454995802ID5914MERCHANT NAME6007Jakarta61051234662070703A016304ABCD';
+In Node.js, `toBuffer` returns a PNG `Buffer`. `makeFile` accepts the original static code and draws the merchant details and QR image on a template.
 
-// Basic usage - saves to output/ directory
-const result = await qrisDinamis.makeFile(qris, { nominal: '5000' });
+```js
+import { toBuffer, makeFile } from '@agungjsp/qris-dinamis';
 
-// Base64 output for web applications  
-const base64 = await qrisDinamis.makeFile(qris, { 
-  nominal: '5000', 
-  base64: true 
-});
-
-// Custom output path
-const result = await qrisDinamis.makeFile(qris, { 
-  nominal: '5000', 
-  path: 'custom/path/qris.jpg' 
-});
-
-// With fee calculation
-const result = await qrisDinamis.makeFile(qris, { 
-  nominal: '5000',
-  fee: '500',
-  taxtype: 'r' // 'r' for rupiah, 'p' for percent
-});
-
-// Browser usage (returns QR code data URL)
-const qrDataURL = await qrisDinamis.makeFile(qris, { 
-  nominal: '5000',
-  base64: true // Required in browser environments
-});
-// Note: Browser version returns a simple QR code without template overlay
+const png = await toBuffer(payload);
+const path = await makeFile(source, { nominal: '25000', path: 'receipts/order.png' });
+const jpegURL = await makeFile(source, { nominal: 25000, base64: true });
 ```
 
-## API Reference
+| Node.js `makeFile` option | Behavior |
+| --- | --- |
+| `path` | Writes a `.jpg`, `.jpeg` or `.png` file and returns its path. The default is a unique JPEG in `output/` under the working directory. Missing directories are created automatically. |
+| `templatePath` | Reads a local template instead of the bundled image. Leave room for the merchant details above the QR code. Use the bundled `assets/template.png` as a layout reference. |
+| `base64: true` | Returns a JPEG data URL instead of writing a file. |
 
-### `makeString(qris, options)`
+Choose file paths in your application. Do not use untrusted request data as a path. Handle rejected promises for invalid payloads, unreadable templates and file errors.
 
-Converts static QRIS string to dynamic QRIS string.
+## Migrate from 1.x
 
-**Parameters:**
+- Keep `makeString` and `makeFile` imports. CommonJS callers can use `const qris = require('@agungjsp/qris-dinamis')`.
+- Replace incomplete example strings with valid static QRIS data. Version 2 verifies field lengths, duplicate tags and the original checksum before conversion. It rejects an existing amount and already-dynamic input.
+- Remove `fee` and `taxtype`, including zero defaults. Version 2 rejects these options and QR fields 55 to 57. See [Bank Indonesia's guidance on additional charges](https://www.bi.go.id/id/publikasi/ruang-media/cerita-bi/Pages/panduan-praktis-qris.aspx).
+- Read the returned file path instead of constructing one from the merchant name. Use `toDataURL` for the same plain PNG format on both platforms.
+- Remove browser aliases for Node.js built-ins. Use package imports instead of importing internal files.
 
-| Param     | Type   | Required | Default | Description |
-|-----------|--------|----------|---------|-------------|
-| `qris`    | string | ✅       | -       | Static QRIS string |
-| `nominal` | string | ✅       | -       | Payment amount |
-| `taxtype` | string | ❌       | `'p'`   | Tax type: `'r'` (rupiah) or `'p'` (percent) |
-| `fee`     | string | ❌       | `'0'`   | Fee amount |
+## Develop and release
 
-**Returns:** `string` - Dynamic QRIS string
+Use the current Node.js 24 LTS patch for development. Run `npm ci`, then `npm run check` and `npm test`. Run `npm run dev` for the local example. `npm run test:package` builds the library, installs its tarball in a temporary project, exercises both module formats, checks TypeScript declarations and builds the browser example from the installation.
 
-### `makeFile(qris, options)`
+Install Chromium with `npx playwright install chromium --only-shell`. Run `npm run test:browser` to repeat the package test and decode the browser output at desktop and mobile sizes.
 
-Generates QR code image from dynamic QRIS.
-
-**Parameters:**
-
-| Param         | Type    | Required | Default | Description |
-|---------------|---------|----------|---------|-------------|
-| `qris`        | string  | ✅       | -       | Static QRIS string |
-| `nominal`     | string  | ✅       | -       | Payment amount |
-| `base64`      | boolean | ❌       | `false` | Return base64 string instead of file |
-| `path`        | string  | ❌       | auto    | Custom output path (Node.js only) |
-| `templatePath`| string  | ❌       | `'assets/template.png'` | Custom template image path |
-| `taxtype`     | string  | ❌       | `'p'`   | Tax type: `'r'` (rupiah) or `'p'` (percent) |
-| `fee`         | string  | ❌       | `'0'`   | Fee amount |
-
-**Returns:** `Promise<string>` - File path (Node.js), base64 string (Node.js), or data URL (Browser)
-
-## Error Handling
-
-```javascript
-try {
-  const result = qrisDinamis.makeString(qris, { nominal: '5000' });
-} catch (error) {
-  if (error.message.includes('required')) {
-    console.log('Missing required parameter');
-  }
-}
-
-try {
-  const result = await qrisDinamis.makeFile(qris, { nominal: '5000' });
-} catch (error) {
-  console.log('File generation failed:', error.message);
-}
-```
-
-## Requirements
-
-- Node.js >= 12.0.0 (for full template functionality)
-- Modern browser with ES6 support (for browser usage)
-- The `output/` directory will be created automatically if it doesn't exist
-
-## Browser vs Node.js Differences
-
-| Feature | Node.js | Browser |
-|---------|---------|---------|
-| Template overlay | ✅ Full template with fonts | ❌ Simple QR only |
-| File output | ✅ Supported | ❌ Not supported |
-| Base64/Data URL | ✅ Supported | ✅ Supported |
-| Custom fonts | ✅ Supported | ❌ Not supported |
-
-## What's New
-
-🚀 **Latest improvements** include browser compatibility fixes, security updates, and enhanced error handling. 
-
-👉 **See full changelog**: [GitHub Releases](https://github.com/agungjsp/Dynamic-QRIS/releases)
-
-## Security
-
-This package has **zero security vulnerabilities** and uses the latest secure versions of all dependencies.
+Before tagging a release, configure [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/) for `agungjsp/Dynamic-QRIS`, workflow `release.yml`, environment `npm`. Require approval on the GitHub `npm` environment. After provider testing, push a `v` tag that matches the package version to trigger the release workflow. It tests Node.js 22, 24 and 26 before publishing with provenance.
 
 ## License
 
-MIT © [Rachma Azis](https://razisek.com)
-
-## Contributing
-
-1. Fork the repository
-2. Create your feature branch (`git checkout -b feature/amazing-feature`)
-3. Commit your changes (`git commit -m 'Add amazing feature'`)
-4. Push to the branch (`git push origin feature/amazing-feature`)
-5. Open a Pull Request
-
-## Support
-
-- 🐛 **Bug reports**: [GitHub Issues](https://github.com/agungjsp/Dynamic-QRIS/issues)
-- 💬 **Questions**: [GitHub Discussions](https://github.com/agungjsp/Dynamic-QRIS/discussions)
-- 📧 **Original author**: [razisek.com](https://razisek.com)
-- 🔧 **Fork maintainer**: [@agungjsp](https://github.com/agungjsp)
+[MIT](LICENSE) © Rachma Azis. This package is a fork of `qris-dinamis`.
